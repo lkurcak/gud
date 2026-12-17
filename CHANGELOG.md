@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Running `gud` without a command shows the help and exits successfully, instead of failing
+  with a usage error.
+
 ## [0.1.9] - 2026-10-10
 
 ### Added

@@ -4,13 +4,13 @@ mod git;
 mod log;
 mod ui;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "gud", about = "Interactive git helper", version)]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
     /// Don't fetch from remotes in the background (or set `git config gud.autoFetch false`)
     #[arg(long, global = true)]
     no_fetch: bool,
@@ -28,7 +28,13 @@ enum Command {
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let code = match cli.command {
+    // Plain `gud` shows help and succeeds: winget's validation runs the
+    // executable without arguments and rejects a non-zero exit.
+    let Some(command) = cli.command else {
+        Cli::command().print_help()?;
+        return Ok(());
+    };
+    let code = match command {
         Command::Branch => branch::run(!cli.no_fetch)?,
         Command::Log => log::run(!cli.no_fetch)?,
     };
