@@ -27,6 +27,19 @@ gud branch  # (aliases: b, switch) interactively switch to or delete local branc
 gud log     # (alias: l) browse commits; tag, soft/hard reset or edit a commit message
 ```
 
+### Background fetch
+
+While `gud branch` or `gud log` is open, gud runs `git fetch --all` in the background, once at
+start and then every 30 seconds, so remote branches stay current. It never prompts for
+credentials: a remote that needs a password typed is skipped. To turn it off, pass `--no-fetch`,
+or run `git config gud.autoFetch false` (with `--global` for every repository).
+`git config gud.fetchInterval <seconds>` changes the interval; `0` fetches once, at start.
+
+## Privacy
+
+gud collects nothing and sends nothing anywhere. Its only network traffic is the background
+fetch from your repository's own remotes. See the [privacy policy](PRIVACY.md).
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
