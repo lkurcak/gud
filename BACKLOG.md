@@ -2,6 +2,10 @@
 
 ## Now
 
+1. Add `PrivacyUrl: https://github.com/lkurcak/gud/blob/main/PRIVACY.md` to the locale
+   manifest in [microsoft/winget-pkgs#450319](https://github.com/microsoft/winget-pkgs/pull/450319),
+   and tell the moderator it's there.
+
 ## Later
 
 - Publish to winget. The release workflow submits it; waiting on the first manifest,
@@ -12,3 +16,6 @@
   a refresh key. For now it reloads only after a background fetch (was #28).
 
 ## Done
+
+- A privacy policy, [PRIVACY.md](PRIVACY.md), and the background fetch in the README, which
+  winget's moderators asked for.
