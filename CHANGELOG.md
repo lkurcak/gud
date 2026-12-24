@@ -99,7 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `d` deletes the selected branch; `D` force-deletes it.
   - `q`, `Esc` or `Ctrl-C` quits.
 
-[Unreleased]: https://github.com/lkurcak/gud/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/lkurcak/gud/compare/v0.1.10...HEAD
 [0.1.10]: https://github.com/lkurcak/gud/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/lkurcak/gud/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/lkurcak/gud/compare/v0.1.7...v0.1.8
