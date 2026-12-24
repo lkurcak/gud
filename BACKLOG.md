@@ -14,9 +14,6 @@
   repo has; `forge deps` replaces them. A forge check could report a dependabot.yml that hasn't.
 - Light: `gud --help` lags: `log` leaves out tagging (0.1.4), and `branch`, there and in the
   README, remote branches and search (0.1.5).
-- Publish to winget. The release workflow submits it; waiting on the first manifest,
-  [microsoft/winget-pkgs#450319](https://github.com/microsoft/winget-pkgs/pull/450319), to merge (was #14).
-  Then release 0.1.10, which the workflow submits to winget as an update.
 - [Smart branch tracking](backlog/gone-branches.md): mark the local branches whose upstream was
   deleted after a squash-merge, which `git branch -d` doesn't see as merged (was #17).
 - `gud log` shows a new commit without being asked, through git hooks or a periodic check, not
@@ -24,6 +21,9 @@
 
 ## Done
 
+- gud is on winget, since [microsoft/winget-pkgs#450319](https://github.com/microsoft/winget-pkgs/pull/450319)
+  merged, and the README says so. 0.1.10 is the first release the workflow submits there as an
+  update (was #14).
 - A review of gud, which left five findings under Later.
 - Plain `gud` prints the help and exits 0, which winget's validation and forge's release check
   want.
