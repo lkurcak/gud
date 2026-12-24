@@ -12,6 +12,12 @@ Interactive git helper.
 brew install lkurcak/tap/gud
 ```
 
+or, on Windows,
+
+```sh
+winget install lkurcak.gud
+```
+
 or
 
 ```sh
