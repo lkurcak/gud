@@ -1,6 +1,6 @@
 use crate::fetch::Fetcher;
 use crate::git::{self, Branch};
-use crate::ui::{Input, LineEditor, next_input, to_u16, to_u32, truncate};
+use crate::ui::{Input, LineEditor, is_chord, next_input, print_input, to_u16, to_u32, truncate};
 use anyhow::Result;
 use crossterm::{
     cursor,
@@ -170,16 +170,51 @@ pub fn run(fetch: bool) -> Result<i32> {
         event_loop(&mut state)?
     };
 
+    // Before the switch, so that no fetch is running by the time git has the terminal.
+    drop(state.fetcher.take());
+
     match outcome {
         Outcome::Quit => Ok(0),
         Outcome::Switch(name, remote) => git::switch(&name, remote.as_deref()),
     }
 }
 
+/// What a key does in the list of branches, outside the search.
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Quit,
+    Search,
+    ToggleRemote,
+    Up,
+    Down,
+    First,
+    Last,
+    Switch,
+    Delete { force: bool },
+}
+
+const fn action(code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
+    Some(match code {
+        KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => Action::Quit,
+        KeyCode::Char(_) if is_chord(modifiers) => return None,
+        KeyCode::Char('q') | KeyCode::Esc => Action::Quit,
+        KeyCode::Char('/') => Action::Search,
+        KeyCode::Tab => Action::ToggleRemote,
+        KeyCode::Up | KeyCode::Char('k') => Action::Up,
+        KeyCode::Down | KeyCode::Char('j') => Action::Down,
+        KeyCode::Home | KeyCode::Char('g') => Action::First,
+        KeyCode::End | KeyCode::Char('G') => Action::Last,
+        KeyCode::Enter => Action::Switch,
+        KeyCode::Char('d') => Action::Delete { force: false },
+        KeyCode::Char('D') => Action::Delete { force: true },
+        _ => return None,
+    })
+}
+
 fn event_loop(state: &mut State) -> Result<Outcome> {
     loop {
         draw(state)?;
-        let (code, modifiers) = match next_input(state.fetcher.as_ref())? {
+        let (code, modifiers) = match next_input(state.fetcher.as_mut())? {
             Input::Event(Event::Key(KeyEvent {
                 code,
                 modifiers,
@@ -222,16 +257,16 @@ fn event_loop(state: &mut State) -> Result<Outcome> {
             }
             continue;
         }
-        match code {
-            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => {
-                return Ok(Outcome::Quit);
-            }
-            KeyCode::Char('/') => {
+        let Some(action) = action(code, modifiers) else {
+            continue;
+        };
+        match action {
+            Action::Quit => return Ok(Outcome::Quit),
+            Action::Search => {
                 state.message = None;
                 state.set_searching(true)?;
             }
-            KeyCode::Char('q') | KeyCode::Esc => return Ok(Outcome::Quit),
-            KeyCode::Tab => {
+            Action::ToggleRemote => {
                 state.include_remote = !state.include_remote;
                 state.query.clear();
                 state.selected = 0;
@@ -239,30 +274,29 @@ fn event_loop(state: &mut State) -> Result<Outcome> {
                 state.message = None;
                 state.reload()?;
             }
-            KeyCode::Up | KeyCode::Char('k') => state.selected = state.selected.saturating_sub(1),
-            KeyCode::Down | KeyCode::Char('j') => state.selected = (state.selected + 1).min(last),
-            KeyCode::Home | KeyCode::Char('g') => state.selected = 0,
-            KeyCode::End | KeyCode::Char('G') => state.selected = last,
-            KeyCode::Enter => {
+            Action::Up => state.selected = state.selected.saturating_sub(1),
+            Action::Down => state.selected = (state.selected + 1).min(last),
+            Action::First => state.selected = 0,
+            Action::Last => state.selected = last,
+            Action::Switch => {
                 if let Some(b) = state.selected_branch() {
                     return Ok(Outcome::Switch(b.name.clone(), b.remote.clone()));
                 }
             }
-            KeyCode::Char(c @ ('d' | 'D')) => {
+            Action::Delete { force } => {
                 if let Some(b) = state.selected_branch() {
                     if b.remote.is_some() {
                         state.message =
                             Some((false, "Remote branches cannot be deleted here".into()));
                         continue;
                     }
-                    state.message = Some(git::delete_branch(&b.name, b.is_current, c == 'D')?);
+                    state.message = Some(git::delete_branch(&b.name, b.is_current, force)?);
                     state.reload()?;
                     if state.branches.is_empty() {
                         return Ok(Outcome::Quit);
                     }
                 }
             }
-            _ => {}
         }
     }
 }
@@ -306,7 +340,7 @@ fn draw(state: &mut State) -> Result<()> {
         } else {
             "  "
         };
-        let text = truncate(&format!("{marker}{}", label(b)), width.saturating_sub(2));
+        let (text, _) = truncate(&format!("{marker}{}", label(b)), width.saturating_sub(2));
         let (prefix, color) = if i == state.selected {
             ("> ", Some(Color::Cyan))
         } else if b.is_current {
@@ -336,7 +370,7 @@ fn draw(state: &mut State) -> Result<()> {
         queue!(
             out,
             SetForegroundColor(color),
-            Print(truncate(msg, width)),
+            Print(truncate(msg, width).0),
             ResetColor,
             Print("\r\n")
         )?;
@@ -347,20 +381,12 @@ fn draw(state: &mut State) -> Result<()> {
         } else {
             ""
         };
-        let (before, at, after) = state.query.split_at_cursor();
-        queue!(out, Print(format!("/{before}")))?;
-        queue!(
-            out,
-            SetAttribute(Attribute::Reverse),
-            Print(at.unwrap_or(' ')),
-            SetAttribute(Attribute::Reset),
-            Print(format!("{after}{suffix}")),
-        )?;
+        print_input(&mut out, "/", &state.query, suffix, width)?;
     } else {
         queue!(
             out,
             SetForegroundColor(Color::DarkGrey),
-            Print(truncate(hint(state.include_remote), width)),
+            Print(truncate(hint(state.include_remote), width).0),
             ResetColor,
         )?;
     }
@@ -401,4 +427,24 @@ fn print_highlighted(out: &mut impl Write, text: &str, positions: &[u32]) -> Res
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_letter_with_ctrl_or_alt_is_not_the_letter() {
+        let (ctrl, alt) = (KeyModifiers::CONTROL, KeyModifiers::ALT);
+        for c in "q/kjgGdD".chars() {
+            let key = KeyCode::Char(c);
+            assert!(action(key, KeyModifiers::NONE).is_some(), "{c}");
+            for modifiers in [ctrl, alt, ctrl | alt, alt | KeyModifiers::SHIFT] {
+                assert_eq!(action(key, modifiers), None, "{modifiers:?} {c}");
+            }
+        }
+        assert_eq!(action(KeyCode::Char('c'), ctrl), Some(Action::Quit));
+        let force = Some(Action::Delete { force: true });
+        assert_eq!(action(KeyCode::Char('D'), KeyModifiers::SHIFT), force);
+    }
 }

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `gud log` hard-resets to, or tags, the commit its prompt names, even if the list was reloaded
+  since, and keeps the same commit selected when that happens.
+- A letter pressed with Ctrl or Alt no longer acts as the letter alone: Ctrl-D in `gud branch`
+  deleted the selected branch, and Ctrl-R in `gud log` soft-reset.
+- On Windows, characters typed with AltGr, such as `@` and `#` on many keyboards, reach the search
+  and the tag's name.
+- A `git pull` right after `gud branch` no longer fails with "cannot lock ref": gud stops its
+  background fetch when it exits, except on Windows.
+- Escape sequences in a commit's message no longer reach the terminal, where they could clear the
+  screen, set the window's title or write to the clipboard.
+- Wide characters, such as Japanese and emoji, no longer break the columns, and a search longer
+  than the window no longer leaves copies of itself behind.
+
 ## [0.1.10] - 2026-12-24
 
 ### Added
