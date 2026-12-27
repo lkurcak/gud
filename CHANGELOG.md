@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deleted the selected branch, and Ctrl-R in `gud log` soft-reset.
 - On Windows, characters typed with AltGr, such as `@` and `#` on many keyboards, reach the search
   and the tag's name.
+- A `git pull` right after `gud branch` no longer fails with "cannot lock ref": gud stops its
+  background fetch when it exits, except on Windows.
 
 ## [0.1.10] - 2026-12-24
 

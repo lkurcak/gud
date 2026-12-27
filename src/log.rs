@@ -180,7 +180,7 @@ const fn confirms(code: KeyCode, modifiers: KeyModifiers) -> bool {
 fn event_loop(state: &mut State) -> Result<()> {
     loop {
         draw(state)?;
-        let (code, modifiers) = match next_input(state.fetcher.as_ref())? {
+        let (code, modifiers) = match next_input(state.fetcher.as_mut())? {
             Input::Event(Event::Key(KeyEvent {
                 code,
                 modifiers,

@@ -170,6 +170,9 @@ pub fn run(fetch: bool) -> Result<i32> {
         event_loop(&mut state)?
     };
 
+    // Before the switch, so that no fetch is running by the time git has the terminal.
+    drop(state.fetcher.take());
+
     match outcome {
         Outcome::Quit => Ok(0),
         Outcome::Switch(name, remote) => git::switch(&name, remote.as_deref()),
@@ -211,7 +214,7 @@ const fn action(code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
 fn event_loop(state: &mut State) -> Result<Outcome> {
     loop {
         draw(state)?;
-        let (code, modifiers) = match next_input(state.fetcher.as_ref())? {
+        let (code, modifiers) = match next_input(state.fetcher.as_mut())? {
             Input::Event(Event::Key(KeyEvent {
                 code,
                 modifiers,

@@ -9,12 +9,12 @@ pub enum Input {
 }
 
 /// Waits for the next terminal event or, if fetching in the background, a completed fetch.
-pub fn next_input(fetcher: Option<&Fetcher>) -> std::io::Result<Input> {
+pub fn next_input(fetcher: Option<&mut Fetcher>) -> std::io::Result<Input> {
     let Some(fetcher) = fetcher else {
         return event::read().map(Input::Event);
     };
     loop {
-        if fetcher.fetched() {
+        if fetcher.poll() {
             return Ok(Input::Fetched);
         }
         if event::poll(Duration::from_millis(200))? {

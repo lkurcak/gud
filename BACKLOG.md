@@ -7,8 +7,6 @@
 - On Windows the background fetch can still ask for a login, every 30 seconds, though the README and
   PRIVACY.md say never: `fetch_quietly` leaves askpass alone there, and Git Bash sets `SSH_ASKPASS`,
   VS Code's terminal `GIT_ASKPASS`. An empty `GIT_ASKPASS` stops git asking either (tried on Linux).
-- [The background fetch breaks a `git pull`](backlog/fetch-and-pull.md) made right after `gud branch`
-  exits, as the fetch goes on without it: "cannot lock ref". Stop it when gud is done.
 - Rewording a commit that isn't in UTF-8 garbles its author's name, as `rewrite_commit` drops the
   `encoding` header but keeps the name's bytes; with `i18n.commitEncoding` set, the message too. Take
   both from git with `--encoding=UTF-8` (`git log --format=raw` has the name), and test it.
@@ -41,6 +39,7 @@
 
 ## Done
 
+- gud stops its background fetch when it exits, so that a `git pull` made then works; not on Windows.
 - A letter with Ctrl or Alt held does nothing, and AltGr's characters are typed (untried on Windows).
 - `gud log` hard-resets to, and tags, the commit its prompt names, though a reload moved its row.
 - A third review of gud, which left five findings under Later.

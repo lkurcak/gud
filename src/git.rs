@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 
 fn git(args: &[&str]) -> Result<Output> {
     Command::new("git")
@@ -452,9 +452,9 @@ pub fn has_remotes() -> bool {
     stdout_of(&["remote"]).is_ok_and(|s| !s.trim().is_empty())
 }
 
-/// Runs `git fetch --all` without ever prompting: if credentials are needed and not
+/// Starts `git fetch --all` without ever prompting: if credentials are needed and not
 /// available from a credential helper or ssh-agent, the fetch just fails quietly.
-pub fn fetch_quietly() -> bool {
+pub fn start_fetch() -> std::io::Result<Child> {
     let mut cmd = Command::new("git");
     cmd.args(["fetch", "--all", "--quiet"])
         .stdin(Stdio::null())
@@ -475,5 +475,8 @@ pub fn fetch_quietly() -> bool {
     cmd.env("GIT_ASKPASS", "false")
         .env("SSH_ASKPASS", "false")
         .env("SSH_ASKPASS_REQUIRE", "force");
-    cmd.status().is_ok_and(|s| s.success())
+    // Its own process group, so that it can be stopped with everything it started.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    cmd.spawn()
 }
