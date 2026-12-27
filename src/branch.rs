@@ -1,6 +1,6 @@
 use crate::fetch::Fetcher;
 use crate::git::{self, Branch};
-use crate::ui::{Input, LineEditor, is_chord, next_input, to_u16, to_u32, truncate};
+use crate::ui::{Input, LineEditor, is_chord, next_input, print_input, to_u16, to_u32, truncate};
 use anyhow::Result;
 use crossterm::{
     cursor,
@@ -340,7 +340,7 @@ fn draw(state: &mut State) -> Result<()> {
         } else {
             "  "
         };
-        let text = truncate(&format!("{marker}{}", label(b)), width.saturating_sub(2));
+        let (text, _) = truncate(&format!("{marker}{}", label(b)), width.saturating_sub(2));
         let (prefix, color) = if i == state.selected {
             ("> ", Some(Color::Cyan))
         } else if b.is_current {
@@ -370,7 +370,7 @@ fn draw(state: &mut State) -> Result<()> {
         queue!(
             out,
             SetForegroundColor(color),
-            Print(truncate(msg, width)),
+            Print(truncate(msg, width).0),
             ResetColor,
             Print("\r\n")
         )?;
@@ -381,20 +381,12 @@ fn draw(state: &mut State) -> Result<()> {
         } else {
             ""
         };
-        let (before, at, after) = state.query.split_at_cursor();
-        queue!(out, Print(format!("/{before}")))?;
-        queue!(
-            out,
-            SetAttribute(Attribute::Reverse),
-            Print(at.unwrap_or(' ')),
-            SetAttribute(Attribute::Reset),
-            Print(format!("{after}{suffix}")),
-        )?;
+        print_input(&mut out, "/", &state.query, suffix, width)?;
     } else {
         queue!(
             out,
             SetForegroundColor(Color::DarkGrey),
-            Print(truncate(hint(state.include_remote), width)),
+            Print(truncate(hint(state.include_remote), width).0),
             ResetColor,
         )?;
     }

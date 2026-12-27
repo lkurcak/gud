@@ -5,13 +5,11 @@
 ## Later
 
 - On Windows the background fetch can still ask for a login, every 30 seconds, though the README and
-  PRIVACY.md say never: `fetch_quietly` leaves askpass alone there, and Git Bash sets `SSH_ASKPASS`,
+  PRIVACY.md say never: `start_fetch` leaves askpass alone there, and Git Bash sets `SSH_ASKPASS`,
   VS Code's terminal `GIT_ASKPASS`. An empty `GIT_ASKPASS` stops git asking either (tried on Linux).
 - Rewording a commit that isn't in UTF-8 garbles its author's name, as `rewrite_commit` drops the
   `encoding` header but keeps the name's bytes; with `i18n.commitEncoding` set, the message too. Take
   both from git with `--encoding=UTF-8` (`git log --format=raw` has the name), and test it.
-- [What a commit's text does to the terminal](backlog/terminal-text.md): escape sequences in a
-  message reach it as they are, and wide characters break the columns.
 - Rewording the oldest commit of a shallow clone (`e`) breaks its history: the new commit names a
   parent that isn't there, and `git log` stops with an error. Refuse a commit for which
   `git log --format=%P` lists fewer parents than the commit itself.
@@ -39,6 +37,7 @@
 
 ## Done
 
+- A commit's text can't send escape sequences to the terminal, and wide characters keep the columns.
 - gud stops its background fetch when it exits, so that a `git pull` made then works; not on Windows.
 - A letter with Ctrl or Alt held does nothing, and AltGr's characters are typed (untried on Windows).
 - `gud log` hard-resets to, and tags, the commit its prompt names, though a reload moved its row.

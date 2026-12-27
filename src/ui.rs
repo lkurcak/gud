@@ -1,6 +1,12 @@
 use crate::fetch::Fetcher;
-use crossterm::event::{self, Event, KeyCode, KeyModifiers};
+use crossterm::{
+    event::{self, Event, KeyCode, KeyModifiers},
+    queue,
+    style::{Attribute, Print, SetAttribute},
+};
+use std::io::Write;
 use std::time::Duration;
+use unicode_width::UnicodeWidthChar;
 
 pub enum Input {
     Event(Event),
@@ -23,8 +29,47 @@ pub fn next_input(fetcher: Option<&mut Fetcher>) -> std::io::Result<Input> {
     }
 }
 
-pub fn truncate(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
+/// Cuts `s` to at most `max` terminal columns, and returns how many it takes with it.
+///
+/// Leaves out control characters: escape sequences in a commit's message could otherwise
+/// clear the screen, or write to the clipboard. All text from git has to go through here.
+pub fn truncate(s: &str, max: usize) -> (String, usize) {
+    let mut text = String::new();
+    let mut used = 0;
+    for c in s.replace('\t', "    ").chars() {
+        // Control characters have no width.
+        let Some(width) = c.width() else { continue };
+        if used + width > max {
+            break;
+        }
+        text.push(c);
+        used += width;
+    }
+    (text, used)
+}
+
+/// Prints `prompt`, the text typed so far with the cursor in reverse video, and `hint`,
+/// all cut to `width` columns.
+pub fn print_input(
+    out: &mut impl Write,
+    prompt: &str,
+    input: &LineEditor,
+    hint: &str,
+    width: usize,
+) -> std::io::Result<()> {
+    let (before, at, after) = input.split_at_cursor();
+    let (head, head_width) = truncate(&format!("{prompt}{before}"), width);
+    let left = width - head_width;
+    let (at, at_width) = truncate(&at.unwrap_or(' ').to_string(), left);
+    let (tail, _) = truncate(&format!("{after}{hint}"), left - at_width);
+    queue!(
+        out,
+        Print(head),
+        SetAttribute(Attribute::Reverse),
+        Print(at),
+        SetAttribute(Attribute::NoReverse),
+        Print(tail),
+    )
 }
 
 /// Whether Ctrl or Alt is held, which makes a letter another key than the letter alone.
@@ -216,6 +261,38 @@ mod tests {
         ctrl(&mut e, 'u');
         assert_eq!(e.text(), "");
         assert!(!e.handle(KeyCode::Backspace, KeyModifiers::NONE));
+    }
+
+    #[test]
+    fn truncate_counts_columns() {
+        assert_eq!(truncate("abc", 2), ("ab".into(), 2));
+        // A wide character that would straddle the edge is left out, and what follows it.
+        assert_eq!(truncate("a日本b", 4), ("a日".into(), 3));
+        assert_eq!(truncate("a日本b", 5), ("a日本".into(), 5));
+        // A combining accent takes no column, so it still fits.
+        assert_eq!(truncate("e\u{301}x", 1), ("e\u{301}".into(), 1));
+        assert_eq!(truncate("a\tb", 9), ("a    b".into(), 6));
+        assert_eq!(truncate("a\tb", 3), ("a  ".into(), 3));
+    }
+
+    #[test]
+    fn truncate_leaves_out_control_characters() {
+        let text = "a\x1b[2J\x1b]0;b\x07\r\u{9b}31mc\x7f";
+        assert_eq!(truncate(text, 80), ("a[2J]0;b31mc".into(), 12));
+    }
+
+    #[test]
+    fn an_input_line_never_outgrows_the_window() {
+        let mut e = LineEditor::default();
+        type_str(&mut e, "日本語abc");
+        ctrl(&mut e, 'b');
+        for width in 0..20 {
+            let mut out = Vec::new();
+            print_input(&mut out, "/", &e, "  (no matches)", width).unwrap();
+            let line = String::from_utf8(out).unwrap();
+            let line = line.replace("\x1b[7m", "").replace("\x1b[27m", "");
+            assert!(truncate(&line, 80).1 <= width, "{width}: {line}");
+        }
     }
 
     #[test]

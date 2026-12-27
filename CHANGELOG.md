@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the tag's name.
 - A `git pull` right after `gud branch` no longer fails with "cannot lock ref": gud stops its
   background fetch when it exits, except on Windows.
+- Escape sequences in a commit's message no longer reach the terminal, where they could clear the
+  screen, set the window's title or write to the clipboard.
+- Wide characters, such as Japanese and emoji, no longer break the columns, and a search longer
+  than the window no longer leaves copies of itself behind.
 
 ## [0.1.10] - 2026-12-24
 

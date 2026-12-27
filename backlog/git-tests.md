@@ -2,7 +2,7 @@
 
 # Tests for what changes the repository
 
-gud's two tests cover `LineEditor` (`src/ui.rs`). Nothing tests the code that writes to the
+gud's tests cover its keys, its text fields, how text is cut, and stopping a fetch. Nothing tests the code that writes to the
 repository, where a bug costs the user their work:
 
 - `git::reword` and `rewrite_commit` rewrite every commit from the reworded one up to HEAD,

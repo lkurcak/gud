@@ -1,6 +1,6 @@
 use crate::fetch::Fetcher;
 use crate::git::{self, Commit};
-use crate::ui::{Input, LineEditor, is_chord, next_input, to_u16, truncate};
+use crate::ui::{Input, LineEditor, is_chord, next_input, print_input, to_u16, truncate};
 use anyhow::Result;
 use crossterm::{
     cursor,
@@ -436,8 +436,10 @@ fn draw(state: &mut State) -> Result<()> {
             queue!(out, Print(" ".repeat(list_width)))?;
         }
         if preview_width > 0 {
+            // Terminals differ on how wide some emoji are, so don't rely on the list's width.
             queue!(
                 out,
+                cursor::MoveTo(to_u16(list_width), to_u16(row)),
                 SetForegroundColor(Color::DarkGrey),
                 Print("│ "),
                 ResetColor
@@ -456,27 +458,15 @@ fn draw(state: &mut State) -> Result<()> {
     let mut row = body_height;
     if let Some((_, name, annotated)) = &state.tag_input {
         let kind = if *annotated { "Annotated tag" } else { "Tag" };
-        let (before, at, after) = name.split_at_cursor();
-        queue!(out, cursor::MoveTo(0, to_u16(row)))?;
-        // Print up to `width` chars: the prompt, then the cursor in reverse video, then the rest.
-        let head = truncate(&format!("{kind} name: {before}"), width);
-        let mut used = head.chars().count();
-        queue!(out, SetForegroundColor(Color::Yellow), Print(head))?;
-        if used < width {
-            queue!(
-                out,
-                SetAttribute(Attribute::Reverse),
-                Print(at.unwrap_or(' ')),
-                SetAttribute(Attribute::Reset),
-                SetForegroundColor(Color::Yellow),
-            )?;
-            used += 1;
-        }
-        let tail = truncate(
-            &format!("{after}  (enter to continue, esc to cancel)"),
-            width - used,
-        );
-        queue!(out, Print(tail), ResetColor)?;
+        let prompt = format!("{kind} name: ");
+        let hint = "  (enter to continue, esc to cancel)";
+        queue!(
+            out,
+            cursor::MoveTo(0, to_u16(row)),
+            SetForegroundColor(Color::Yellow)
+        )?;
+        print_input(&mut out, &prompt, name, hint, width)?;
+        queue!(out, ResetColor)?;
         queue!(out, terminal::Clear(ClearType::UntilNewLine))?;
         row += 1;
     } else if let Some((ok, msg)) = &state.message {
@@ -521,10 +511,7 @@ fn update_preview(state: &mut State, width: usize) {
     state.preview = Some(Preview {
         hash: c.hash.clone(),
         width,
-        lines: text
-            .lines()
-            .map(|l| l.replace('\t', "    ").replace('\r', ""))
-            .collect(),
+        lines: text.lines().map(str::to_string).collect(),
     });
 }
 
@@ -554,8 +541,8 @@ fn draw_commit(out: &mut impl Write, c: &Commit, selected: bool, width: usize) -
     ];
     let mut left = width;
     for (color, text) in spans {
-        let text = truncate(text, left);
-        left -= text.chars().count();
+        let (text, used) = truncate(text, left);
+        left -= used;
         if let Some(color) = color {
             queue!(out, SetForegroundColor(color), Print(text), ResetColor)?;
         } else {
@@ -568,8 +555,8 @@ fn draw_commit(out: &mut impl Write, c: &Commit, selected: bool, width: usize) -
 
 /// Prints `text` clipped and padded to exactly `width` columns.
 fn print_span(out: &mut impl Write, color: Option<Color>, text: &str, width: usize) -> Result<()> {
-    let text = truncate(text, width);
-    let pad = width - text.chars().count();
+    let (text, used) = truncate(text, width);
+    let pad = width - used;
     if let Some(color) = color {
         queue!(out, SetForegroundColor(color), Print(text), ResetColor)?;
     } else {
