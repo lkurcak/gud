@@ -27,6 +27,11 @@ pub fn truncate(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
+/// Whether Ctrl or Alt is held, which makes a letter another key than the letter alone.
+pub const fn is_chord(modifiers: KeyModifiers) -> bool {
+    modifiers.intersects(KeyModifiers::CONTROL.union(KeyModifiers::ALT))
+}
+
 /// Converts a terminal coordinate to `u16`, saturating instead of truncating.
 pub fn to_u16(n: usize) -> u16 {
     u16::try_from(n).unwrap_or(u16::MAX)
@@ -149,7 +154,8 @@ impl LineEditor {
                 self.cursor += yanked.len();
                 return !yanked.is_empty();
             }
-            KeyCode::Char(c) if !ctrl && !alt => {
+            // Both together are AltGr, as crossterm reports it on Windows: `@` on many keyboards.
+            KeyCode::Char(c) if ctrl == alt => {
                 self.chars.insert(self.cursor, c);
                 self.cursor += 1;
                 return true;
@@ -210,6 +216,18 @@ mod tests {
         ctrl(&mut e, 'u');
         assert_eq!(e.text(), "");
         assert!(!e.handle(KeyCode::Backspace, KeyModifiers::NONE));
+    }
+
+    #[test]
+    fn takes_characters_typed_with_altgr() {
+        let mut e = LineEditor::default();
+        assert!(e.handle(
+            KeyCode::Char('#'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT
+        ));
+        assert!(!e.handle(KeyCode::Char('x'), KeyModifiers::CONTROL));
+        assert!(!e.handle(KeyCode::Char('x'), KeyModifiers::ALT));
+        assert_eq!(e.text(), "#");
     }
 
     #[test]

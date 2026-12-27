@@ -1,6 +1,6 @@
 use crate::fetch::Fetcher;
 use crate::git::{self, Commit};
-use crate::ui::{Input, LineEditor, next_input, to_u16, truncate};
+use crate::ui::{Input, LineEditor, is_chord, next_input, to_u16, truncate};
 use anyhow::Result;
 use crossterm::{
     cursor,
@@ -135,6 +135,48 @@ pub fn run(fetch: bool) -> Result<i32> {
     Ok(0)
 }
 
+/// What a key does in the list of commits.
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Quit,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
+    Show,
+    EditMessage,
+    Tag { annotated: bool },
+    SoftReset,
+    HardReset,
+}
+
+const fn action(code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
+    Some(match code {
+        KeyCode::Char(_) if is_chord(modifiers) => return None,
+        KeyCode::Char('q') | KeyCode::Esc => Action::Quit,
+        KeyCode::Up | KeyCode::Char('k') => Action::Up,
+        KeyCode::Down | KeyCode::Char('j') => Action::Down,
+        KeyCode::PageUp => Action::PageUp,
+        KeyCode::PageDown => Action::PageDown,
+        KeyCode::Home | KeyCode::Char('g') => Action::First,
+        KeyCode::End | KeyCode::Char('G') => Action::Last,
+        KeyCode::Enter => Action::Show,
+        KeyCode::Char('e') => Action::EditMessage,
+        KeyCode::Char('t') => Action::Tag { annotated: false },
+        KeyCode::Char('T') => Action::Tag { annotated: true },
+        KeyCode::Char('r') => Action::SoftReset,
+        KeyCode::Char('R') => Action::HardReset,
+        _ => return None,
+    })
+}
+
+/// Whether a key at the hard reset's prompt is a yes.
+const fn confirms(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    matches!(code, KeyCode::Char('y' | 'Y')) && !is_chord(modifiers)
+}
+
 fn event_loop(state: &mut State) -> Result<()> {
     loop {
         draw(state)?;
@@ -161,7 +203,7 @@ fn event_loop(state: &mut State) -> Result<()> {
         }
 
         if let Some(commit) = state.confirm_hard_reset.take() {
-            if matches!(code, KeyCode::Char('y' | 'Y')) {
+            if confirms(code, modifiers) {
                 reset(state, &commit, true)?;
             } else {
                 state.message = Some((false, "Hard reset cancelled.".to_string()));
@@ -183,34 +225,37 @@ fn event_loop(state: &mut State) -> Result<()> {
             continue;
         }
 
+        let Some(action) = action(code, modifiers) else {
+            continue;
+        };
         let page = page_size();
-        match code {
-            KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
-            KeyCode::Up | KeyCode::Char('k') => state.select(state.selected.saturating_sub(1))?,
-            KeyCode::Down | KeyCode::Char('j') => state.select(state.selected + 1)?,
-            KeyCode::PageUp => state.select(state.selected.saturating_sub(page))?,
-            KeyCode::PageDown => state.select(state.selected + page)?,
-            KeyCode::Home | KeyCode::Char('g') => state.select(0)?,
-            KeyCode::End | KeyCode::Char('G') => state.select(state.commits.len() - 1)?,
-            KeyCode::Enter => {
+        match action {
+            Action::Quit => return Ok(()),
+            Action::Up => state.select(state.selected.saturating_sub(1))?,
+            Action::Down => state.select(state.selected + 1)?,
+            Action::PageUp => state.select(state.selected.saturating_sub(page))?,
+            Action::PageDown => state.select(state.selected + page)?,
+            Action::First => state.select(0)?,
+            Action::Last => state.select(state.commits.len() - 1)?,
+            Action::Show => {
                 if let Some(c) = state.current() {
                     let hash = c.hash.clone();
                     suspended(|| git::show(&hash))??;
                 }
             }
-            KeyCode::Char('e') => edit_message(state)?,
-            KeyCode::Char('r') => {
+            Action::EditMessage => edit_message(state)?,
+            Action::SoftReset => {
                 if let Some(c) = state.current().cloned() {
                     reset(state, &c, false)?;
                 }
             }
-            KeyCode::Char(key @ ('t' | 'T')) => {
+            Action::Tag { annotated } => {
                 if let Some(c) = state.current().cloned() {
                     state.message = None;
-                    state.tag_input = Some((c, LineEditor::default(), key == 'T'));
+                    state.tag_input = Some((c, LineEditor::default(), annotated));
                 }
             }
-            KeyCode::Char('R') => {
+            Action::HardReset => {
                 if let Some(c) = state.current().cloned() {
                     state.message = Some((
                         false,
@@ -222,7 +267,6 @@ fn event_loop(state: &mut State) -> Result<()> {
                     state.confirm_hard_reset = Some(c);
                 }
             }
-            _ => {}
         }
     }
 }
@@ -558,5 +602,22 @@ mod tests {
         // Gone, as after a reset elsewhere: the row stays, within the list.
         state.set_commits(commits(&["a"]));
         assert_eq!(state.current().unwrap().hash, "a");
+    }
+
+    #[test]
+    fn a_letter_with_ctrl_or_alt_is_not_the_letter() {
+        let (ctrl, alt) = (KeyModifiers::CONTROL, KeyModifiers::ALT);
+        for c in "qkjgGetTrR".chars() {
+            let key = KeyCode::Char(c);
+            assert!(action(key, KeyModifiers::NONE).is_some(), "{c}");
+            for modifiers in [ctrl, alt, ctrl | alt, alt | KeyModifiers::SHIFT] {
+                assert_eq!(action(key, modifiers), None, "{modifiers:?} {c}");
+            }
+        }
+        let key = KeyCode::Char('R');
+        assert_eq!(action(key, KeyModifiers::SHIFT), Some(Action::HardReset));
+        assert!(confirms(KeyCode::Char('y'), KeyModifiers::NONE));
+        assert!(confirms(KeyCode::Char('Y'), KeyModifiers::SHIFT));
+        assert!(!confirms(KeyCode::Char('y'), ctrl));
     }
 }

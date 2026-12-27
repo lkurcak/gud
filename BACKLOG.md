@@ -4,9 +4,6 @@
 
 ## Later
 
-- [Keys with Ctrl or Alt held](backlog/modifier-keys.md) act as the plain letter: Ctrl-D in
-  `gud branch` deletes the selected branch, and Ctrl-R in `gud log` soft-resets, unasked. On Windows,
-  characters typed with AltGr are dropped from the search and the tag's name.
 - On Windows the background fetch can still ask for a login, every 30 seconds, though the README and
   PRIVACY.md say never: `fetch_quietly` leaves askpass alone there, and Git Bash sets `SSH_ASKPASS`,
   VS Code's terminal `GIT_ASKPASS`. An empty `GIT_ASKPASS` stops git asking either (tried on Linux).
@@ -44,6 +41,7 @@
 
 ## Done
 
+- A letter with Ctrl or Alt held does nothing, and AltGr's characters are typed (untried on Windows).
 - `gud log` hard-resets to, and tags, the commit its prompt names, though a reload moved its row.
 - A third review of gud, which left five findings under Later.
 - A second review of gud, which left five findings at the top of Later.

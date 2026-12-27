@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `gud log` hard-resets to, or tags, the commit its prompt names, even if the list was reloaded
   since, and keeps the same commit selected when that happens.
+- A letter pressed with Ctrl or Alt no longer acts as the letter alone: Ctrl-D in `gud branch`
+  deleted the selected branch, and Ctrl-R in `gud log` soft-reset.
+- On Windows, characters typed with AltGr, such as `@` and `#` on many keyboards, reach the search
+  and the tag's name.
 
 ## [0.1.10] - 2026-12-24
 
