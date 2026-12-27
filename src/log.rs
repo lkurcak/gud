@@ -63,26 +63,53 @@ struct State {
     selected: usize,
     offset: usize,
     message: Option<(bool, String)>,
-    /// Commit awaiting confirmation of a hard reset.
-    confirm_hard_reset: Option<usize>,
+    /// Commit awaiting confirmation of a hard reset. Not its row, which a reload can move.
+    confirm_hard_reset: Option<Commit>,
     preview: Option<Preview>,
     /// Commit being tagged, the tag name typed so far, and whether the tag is annotated.
-    tag_input: Option<(usize, LineEditor, bool)>,
+    tag_input: Option<(Commit, LineEditor, bool)>,
     fetcher: Option<Fetcher>,
 }
 
 impl State {
+    const fn new(commits: Vec<Commit>, fetcher: Option<Fetcher>) -> Self {
+        Self {
+            commits,
+            limit: PAGE,
+            selected: 0,
+            offset: 0,
+            message: None,
+            confirm_hard_reset: None,
+            preview: None,
+            tag_input: None,
+            fetcher,
+        }
+    }
+
     fn reload(&mut self) -> Result<()> {
-        self.commits = git::commits(self.limit)?;
-        self.selected = self.selected.min(self.commits.len().saturating_sub(1));
+        self.set_commits(git::commits(self.limit)?);
         Ok(())
     }
 
-    fn select(&mut self, index: usize) -> Result<()> {
+    /// Replaces the list, keeping the same commit selected if it is still there.
+    fn set_commits(&mut self, commits: Vec<Commit>) {
+        if let Some(current) = self.current()
+            && let Some(i) = commits.iter().position(|c| c.hash == current.hash)
+        {
+            self.selected = i;
+        }
+        self.selected = self.selected.min(commits.len().saturating_sub(1));
+        self.commits = commits;
+    }
+
+    fn select(&mut self, mut index: usize) -> Result<()> {
         // Load more history once the selection hits the end of what is loaded.
         if index + 1 >= self.commits.len() && self.commits.len() == self.limit {
             self.limit += PAGE;
+            // Commits made elsewhere move the rows, the selected one's too.
+            let ahead = index.saturating_sub(self.selected);
             self.reload()?;
+            index = self.selected + ahead;
         }
         self.selected = index.min(self.commits.len().saturating_sub(1));
         Ok(())
@@ -101,17 +128,7 @@ pub fn run(fetch: bool) -> Result<i32> {
             return Ok(1);
         }
     };
-    let mut state = State {
-        commits,
-        limit: PAGE,
-        selected: 0,
-        offset: 0,
-        message: None,
-        confirm_hard_reset: None,
-        preview: None,
-        tag_input: None,
-        fetcher: Fetcher::start(fetch),
-    };
+    let mut state = State::new(commits, Fetcher::start(fetch));
 
     let _guard = TerminalGuard::new()?;
     event_loop(&mut state)?;
@@ -143,24 +160,24 @@ fn event_loop(state: &mut State) -> Result<()> {
             return Ok(());
         }
 
-        if let Some(index) = state.confirm_hard_reset.take() {
+        if let Some(commit) = state.confirm_hard_reset.take() {
             if matches!(code, KeyCode::Char('y' | 'Y')) {
-                reset(state, index, true)?;
+                reset(state, &commit, true)?;
             } else {
                 state.message = Some((false, "Hard reset cancelled.".to_string()));
             }
             continue;
         }
 
-        if let Some((index, mut name, annotated)) = state.tag_input.take() {
+        if let Some((commit, mut name, annotated)) = state.tag_input.take() {
             match code {
                 KeyCode::Esc => {
                     state.message = Some((false, "Tag cancelled.".to_string()));
                 }
-                KeyCode::Enter => tag(state, index, name.text().trim(), annotated)?,
+                KeyCode::Enter => tag(state, &commit, name.text().trim(), annotated)?,
                 _ => {
                     name.handle(code, modifiers);
-                    state.tag_input = Some((index, name, annotated));
+                    state.tag_input = Some((commit, name, annotated));
                 }
             }
             continue;
@@ -182,15 +199,19 @@ fn event_loop(state: &mut State) -> Result<()> {
                 }
             }
             KeyCode::Char('e') => edit_message(state)?,
-            KeyCode::Char('r') => reset(state, state.selected, false)?,
+            KeyCode::Char('r') => {
+                if let Some(c) = state.current().cloned() {
+                    reset(state, &c, false)?;
+                }
+            }
             KeyCode::Char(key @ ('t' | 'T')) => {
-                if state.current().is_some() {
+                if let Some(c) = state.current().cloned() {
                     state.message = None;
-                    state.tag_input = Some((state.selected, LineEditor::default(), key == 'T'));
+                    state.tag_input = Some((c, LineEditor::default(), key == 'T'));
                 }
             }
             KeyCode::Char('R') => {
-                if let Some(c) = state.current() {
+                if let Some(c) = state.current().cloned() {
                     state.message = Some((
                         false,
                         format!(
@@ -198,7 +219,7 @@ fn event_loop(state: &mut State) -> Result<()> {
                             c.short
                         ),
                     ));
-                    state.confirm_hard_reset = Some(state.selected);
+                    state.confirm_hard_reset = Some(c);
                 }
             }
             _ => {}
@@ -210,12 +231,9 @@ fn page_size() -> usize {
     terminal::size().map_or(10, |(_, h)| (h as usize).saturating_sub(3).max(1))
 }
 
-fn reset(state: &mut State, index: usize, hard: bool) -> Result<()> {
-    let Some(c) = state.commits.get(index) else {
-        return Ok(());
-    };
-    let short = c.short.clone();
-    let (ok, output) = git::reset(&c.hash, hard)?;
+fn reset(state: &mut State, commit: &Commit, hard: bool) -> Result<()> {
+    let short = &commit.short;
+    let (ok, output) = git::reset(&commit.hash, hard)?;
     let kind = if hard { "Hard" } else { "Soft" };
     state.message = Some(if ok {
         let details = output.lines().next().unwrap_or("");
@@ -231,22 +249,20 @@ fn reset(state: &mut State, index: usize, hard: bool) -> Result<()> {
     } else {
         (false, output)
     });
+    state.reload()?;
     if ok {
         state.selected = 0;
         state.offset = 0;
     }
-    state.reload()
+    Ok(())
 }
 
-fn tag(state: &mut State, index: usize, name: &str, annotated: bool) -> Result<()> {
-    let Some(c) = state.commits.get(index) else {
-        return Ok(());
-    };
+fn tag(state: &mut State, commit: &Commit, name: &str, annotated: bool) -> Result<()> {
     if name.is_empty() {
         state.message = Some((false, "Empty tag name; aborted.".to_string()));
         return Ok(());
     }
-    let (hash, short) = (c.hash.clone(), c.short.clone());
+    let (hash, short) = (&commit.hash, &commit.short);
     let (ok, output) = if annotated {
         let comment = git::comment_char();
         let path = git::git_path("GUD_TAG_EDITMSG")?;
@@ -272,11 +288,11 @@ fn tag(state: &mut State, index: usize, name: &str, annotated: bool) -> Result<(
         }
         // Write the cleaned message back so git does not re-interpret comments.
         fs::write(&path, message)?;
-        let result = git::tag(name, &hash, Some(&path));
+        let result = git::tag(name, hash, Some(&path));
         let _ = fs::remove_file(&path);
         result?
     } else {
-        git::tag(name, &hash, None)?
+        git::tag(name, hash, None)?
     };
     state.message = Some(if ok {
         let kind = if annotated { "annotated tag" } else { "tag" };
@@ -324,6 +340,10 @@ fn edit_message(state: &mut State) -> Result<()> {
                 let mut msg = format!("Reworded {short} → {}.", &new_hash[..short.len()]);
                 if count > 1 {
                     let _ = write!(msg, " Rewrote {count} commits.");
+                }
+                // The selected commit is the reworded one now.
+                if let Some(c) = state.commits.get_mut(state.selected) {
+                    c.hash = new_hash;
                 }
                 (true, msg)
             }
@@ -513,4 +533,30 @@ fn print_span(out: &mut impl Write, color: Option<Color>, text: &str, width: usi
     }
     queue!(out, Print(" ".repeat(pad)))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn commits(hashes: &[&str]) -> Vec<Commit> {
+        let commit = |hash: &&str| Commit {
+            hash: (*hash).to_string(),
+            short: (*hash).to_string(),
+            refs: String::new(),
+            subject: String::new(),
+        };
+        hashes.iter().map(commit).collect()
+    }
+
+    #[test]
+    fn a_reload_keeps_the_commit_selected_not_its_row() {
+        let mut state = State::new(commits(&["c", "b", "a"]), None);
+        state.selected = 1;
+        state.set_commits(commits(&["e", "d", "c", "b", "a"]));
+        assert_eq!(state.current().unwrap().hash, "b");
+        // Gone, as after a reset elsewhere: the row stays, within the list.
+        state.set_commits(commits(&["a"]));
+        assert_eq!(state.current().unwrap().hash, "a");
+    }
 }

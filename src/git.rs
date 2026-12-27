@@ -193,6 +193,7 @@ pub fn switch(name: &str, remote: Option<&str>) -> Result<i32> {
     Ok(status.code().unwrap_or(1))
 }
 
+#[derive(Clone)]
 pub struct Commit {
     pub hash: String,
     pub short: String,

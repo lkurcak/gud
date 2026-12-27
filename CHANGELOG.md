@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `gud log` hard-resets to, or tags, the commit its prompt names, even if the list was reloaded
+  since, and keeps the same commit selected when that happens.
+
 ## [0.1.10] - 2026-12-24
 
 ### Added

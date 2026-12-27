@@ -15,9 +15,6 @@
 - Rewording a commit that isn't in UTF-8 garbles its author's name, as `rewrite_commit` drops the
   `encoding` header but keeps the name's bytes; with `i18n.commitEncoding` set, the message too. Take
   both from git with `--encoding=UTF-8` (`git log --format=raw` has the name), and test it.
-- `gud log` can hard-reset to, or tag, another commit than its prompt names: the prompt keeps a row
-  number, and a background fetch reloads the rows under it. (Tried: a commit made elsewhere between
-  `R` and `y`.) Keep the hash, and the selected commit by its hash, as `gud branch` does by name.
 - [What a commit's text does to the terminal](backlog/terminal-text.md): escape sequences in a
   message reach it as they are, and wide characters break the columns.
 - Rewording the oldest commit of a shallow clone (`e`) breaks its history: the new commit names a
@@ -47,6 +44,7 @@
 
 ## Done
 
+- `gud log` hard-resets to, and tags, the commit its prompt names, though a reload moved its row.
 - A third review of gud, which left five findings under Later.
 - A second review of gud, which left five findings at the top of Later.
 - gud is on winget, since [microsoft/winget-pkgs#450319](https://github.com/microsoft/winget-pkgs/pull/450319)
