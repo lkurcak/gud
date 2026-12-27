@@ -24,6 +24,9 @@ Each is small, and each was tried with gud 0.1.10 and git 2.56 on Linux. All but
 - **The background fetch overwrites `FETCH_HEAD`.** After `git fetch origin pull/1/head` in
   another terminal, `git switch -c pr FETCH_HEAD` can get main instead, as gud fetched in
   between. Pass `--no-write-fetch-head` (git 2.29), which works with `--all`.
+- **A branch that two remotes have** shows once, for the remote with the newer commit. With
+  `origin/fix` and a newer `fork/fix`, a search for `origin/fix` finds nothing. `branches` hides a
+  remote branch when its name was seen before, on any remote: hide it only for a local branch.
 - **`gud log` outside a repository says "No commits."**, and so it does whatever git's error
   was: `log::run` drops it. `gud branch` prints it. Keep "No commits." for a repository without
   any.
