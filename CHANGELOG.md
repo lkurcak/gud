@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-28
+
 ### Fixed
 
 - `gud log` hard-resets to, or tags, the commit its prompt names, even if the list was reloaded
@@ -114,7 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `d` deletes the selected branch; `D` force-deletes it.
   - `q`, `Esc` or `Ctrl-C` quits.
 
-[Unreleased]: https://github.com/lkurcak/gud/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/lkurcak/gud/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/lkurcak/gud/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/lkurcak/gud/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/lkurcak/gud/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/lkurcak/gud/compare/v0.1.7...v0.1.8
